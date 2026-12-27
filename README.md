@@ -14,7 +14,7 @@
 ![Classes](https://img.shields.io/badge/Classes-7-purple)
 ![Dataset](https://img.shields.io/badge/Dataset-5%2C446%20Images-blueviolet)
 
-[**Open the live demo**](TODO-LINK-STREAMLIT)
+[**Open the live demo**](https://transitvision-ai.streamlit.app)
 
 ---
 
@@ -343,7 +343,7 @@ To retrain the models, open the notebook in `notebooks/` in Google Colab (GPU ru
 
 ## 🌐 Live Demo
 
-**Streamlit Community Cloud:** TODO-LINK-STREAMLIT
+**Streamlit Community Cloud:** https://transitvision-ai.streamlit.app
 
 ---
 
