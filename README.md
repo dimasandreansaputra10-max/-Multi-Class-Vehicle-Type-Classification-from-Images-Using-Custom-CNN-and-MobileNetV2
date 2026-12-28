@@ -1,16 +1,16 @@
 # 🚦 TransitVision AI
 
-**Deep Learning-Based Vehicle Type Classification from Images: Custom CNN vs MobileNetV2**
+**Deep Learning-Based Vehicle Type Classification from Images: Custom CNN, MobileNetV2, and VGG16**
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-Deep%20Learning-orange?logo=tensorflow&logoColor=white)
 ![Keras](https://img.shields.io/badge/Keras-API-red?logo=keras&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-Web%20App-ff4b4b?logo=streamlit&logoColor=white)
 ![Kaggle](https://img.shields.io/badge/Kaggle-Vehicle%20Images-20beff?logo=kaggle&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 
-![Test Accuracy](https://img.shields.io/badge/Test%20Accuracy-98.78%25-brightgreen)
-![Models](https://img.shields.io/badge/Models-2-blue)
+![Best Test Accuracy](https://img.shields.io/badge/Best%20Test%20Accuracy-98.05%25-brightgreen)
+![Models](https://img.shields.io/badge/Models-3-blue)
 ![Classes](https://img.shields.io/badge/Classes-7-purple)
 ![Dataset](https://img.shields.io/badge/Dataset-5%2C446%20Images-blueviolet)
 
@@ -42,14 +42,15 @@
 
 ## 🎯 Overview
 
-TransitVision AI is a web application that recognizes the type of a vehicle from a photo. A user uploads an image (or takes one with the camera), and the app returns the predicted class, the model's confidence, and the top three candidates.
+TransitVision AI is a web application that recognizes the type of a vehicle from a photo. A user uploads an image (or takes one with the camera, or picks a sample), chooses one of three models, and the app returns the predicted class, the model's confidence, and the top three candidates.
 
-The project compares two deep learning approaches on the same data:
+The project compares three deep learning approaches on exactly the same data split:
 
 1. **Custom CNN**, a small network built and trained from scratch (baseline).
 2. **MobileNetV2**, an ImageNet-pretrained network adapted with transfer learning and fine-tuning.
+3. **VGG16**, a larger ImageNet-pretrained network adapted the same way.
 
-The goal is to show how much a pretrained model helps when the dataset is only a few thousand images, and to wrap the best model in a usable web interface.
+The goal is to show how much a pretrained model helps when the dataset is only a few thousand images, and how the two pretrained architectures compare in accuracy, size, and speed.
 
 ### 🎓 Academic Context
 
@@ -63,12 +64,12 @@ The goal is to show how much a pretrained model helps when the dataset is only a
 
 ### ✨ Project Highlights
 
-- Two deep learning models: Custom CNN and MobileNetV2.
+- Three deep learning models: Custom CNN, MobileNetV2, and VGG16.
 - Seven vehicle classes: auto rickshaw, bicycle, car, motorcycle, plane, ship, train.
 - Duplicate images removed (MD5 hash) before splitting, to avoid data leakage.
-- Stratified 70 / 15 / 15 split with a fixed random seed (42).
-- Best held-out test accuracy of **98.78%** (MobileNetV2) against **79.37%** for the Custom CNN.
-- Streamlit interface with model selection, camera input, top-3 predictions, and a model analytics page.
+- Stratified 70 / 15 / 15 split with a fixed random seed (42). The list of files in each split is stored in [`results/split_manifest.csv`](results/split_manifest.csv), so all three models are evaluated on the same 819 test images.
+- Best held-out test accuracy of **98.05%** (MobileNetV2), followed by VGG16 (97.80%) and the Custom CNN (78.88%).
+- Streamlit interface with model selection, camera input, sample images, top-3 predictions, and a model analytics page.
 
 > TransitVision AI is a student project for 7 vehicle categories. It is not a general-purpose vehicle recognition system.
 
@@ -126,7 +127,7 @@ Training / Validation / Held-out Testing
 
 ### Augmentation
 
-Augmentation layers are part of the model and are active only during training:
+Augmentation layers are part of each model and are active only during training:
 
 | Transformation | Setting |
 |---|---|
@@ -142,8 +143,9 @@ Augmentation layers are part of the model and are active only during training:
 |---|---|
 | Custom CNN | Rescaling to [0, 1] |
 | MobileNetV2 | `preprocess_input` (scaling to [-1, 1]) |
+| VGG16 | `preprocess_input` (RGB to BGR and channel mean subtraction) |
 
-Because both models contain their own scaling, the web app sends raw pixel values (0 to 255) and the models handle the rest.
+Because every model contains its own scaling, the web app sends raw pixel values (0 to 255) and the models handle the rest.
 
 ---
 
@@ -192,16 +194,39 @@ Dense(7, Softmax)
 
 **Stage 2 (fine-tuning):** last 30 backbone layers unfrozen, Adam (learning rate 0.00001), up to 15 epochs, EarlyStopping (patience 5), best checkpoint by validation accuracy.
 
+### 3. VGG16
+
+A deeper ImageNet-pretrained network (14,848,839 parameters in total) trained in two stages.
+
+```
+Input (224 x 224 x 3)
+   ↓
+Augmentation → VGG16 preprocess_input
+   ↓
+VGG16 (ImageNet weights, include_top=False)
+   ↓
+GlobalAveragePooling2D
+   ↓
+Dense(256, ReLU) → BatchNorm → Dropout(0.4)
+   ↓
+Dense(7, Softmax)
+```
+
+**Stage 1 (feature extraction):** backbone frozen, Adam (learning rate 0.001), up to 8 epochs, EarlyStopping (patience 3).
+
+**Stage 2 (fine-tuning):** the last convolutional block (`block5`) unfrozen, Adam (learning rate 0.00001), up to 10 epochs, EarlyStopping (patience 4). The full training run took about 9.3 minutes on a Google Colab T4 GPU.
+
 ---
 
 ## 📈 Performance Comparison
 
-Both models are evaluated on the same held-out test set of **819 images**.
+All models are evaluated on the same held-out test set of **819 images**.
 
 | Model | Test Accuracy | Precision (macro) | Recall (macro) | F1-Score (macro) |
 |---|---:|---:|---:|---:|
-| Custom CNN | 79.37% | 80.01% | 78.95% | 79.00% |
-| **MobileNetV2** | **98.78%** | **98.82%** | **98.71%** | **98.75%** |
+| Custom CNN | 78.88% | 80.50% | 78.61% | 78.53% |
+| **MobileNetV2** | **98.05%** | **98.05%** | **98.00%** | **98.01%** |
+| VGG16 | 97.80% | 97.74% | 97.80% | 97.75% |
 
 ![Model comparison](results/model_comparison.png)
 
@@ -209,24 +234,24 @@ Both models are evaluated on the same held-out test set of **819 images**.
 
 | Model | Parameters | Inference (ms/image) | Saved Model Size (MiB) |
 |---|---:|---:|---:|
-| Custom CNN | 423,655 | 4.09 | 4.95 |
-| MobileNetV2 | 2,266,951 | 4.31 | 20.97 |
+| Custom CNN | 423,655 | 5.64 | 4.95 |
+| MobileNetV2 | 2,266,951 | 7.64 | 20.97 |
+| VGG16 | 14,848,839 | 9.99 | 56.75 |
 
 Inference time is the average per image during batched prediction on the 819 test images (Google Colab T4 GPU), including data loading and resizing. It is not a guaranteed single-image or webcam latency. Model size is the saved `.keras` file, not runtime memory.
 
-The Custom CNN is about four times smaller and its measured inference time is close to MobileNetV2's, but its accuracy is almost 19.4 percentage points lower. MobileNetV2 offers the better trade-off here.
-
 ### Training Curves
 
-| Custom CNN | MobileNetV2 |
-|---|---|
-| ![CNN curves](results/training_curves_custom_cnn.png) | ![MobileNetV2 curves](results/training_curves_mobilenetv2.png) |
+| Custom CNN | MobileNetV2 | VGG16 |
+|---|---|---|
+| ![CNN curves](results/training_curves_custom_cnn.png) | ![MobileNetV2 curves](results/training_curves_mobilenetv2.png) | ![VGG16 curves](results/training_curves_vgg16.png) |
 
-### Why MobileNetV2 Performs Better
+### Discussion
 
-- It starts from features learned on ImageNet, so edges, textures, and shapes are already known. The Custom CNN has to learn all of this from roughly 5 thousand images.
-- Two-stage training adapts the pretrained features gently: first the new classifier, then the top layers with a very small learning rate.
-- Both models use the same split, the same augmentation, and the same input size, so the gap mostly reflects pretrained knowledge and not data differences.
+- **Pretrained models clearly beat the baseline.** The two ImageNet models are about 19 percentage points more accurate than the Custom CNN. They start from features learned on ImageNet (edges, textures, shapes), while the Custom CNN has to learn everything from roughly 3,800 training images.
+- **MobileNetV2 and VGG16 are practically tied.** MobileNetV2 classified 803 of 819 test images correctly and VGG16 801, a difference of two images. This is a single run on one split, so the gap is within what random variation could produce and should not be read as a real ranking.
+- **MobileNetV2 is the better engineering choice.** It has about 6.5 times fewer parameters than VGG16, a saved file about 2.7 times smaller, and a lower measured inference time, for the same level of accuracy. It is therefore the default model in the web app.
+- **The Custom CNN is the smallest and fastest,** but its accuracy is far lower, so it is only useful as a baseline.
 
 ---
 
@@ -236,27 +261,40 @@ The Custom CNN is about four times smaller and its measured inference time is cl
 
 | Class | Precision | Recall | F1-Score | Support |
 |---|---:|---:|---:|---:|
-| Auto Rickshaws | 0.7763 | 0.5673 | 0.6556 | 104 |
-| Bikes | 0.9904 | 0.8655 | 0.9238 | 119 |
-| Cars | 0.7603 | 0.7797 | 0.7699 | 118 |
-| Motorcycles | 0.7951 | 0.8083 | 0.8017 | 120 |
-| Planes | 0.8333 | 0.8475 | 0.8403 | 118 |
-| Ships | 0.7097 | 0.9167 | 0.8000 | 120 |
-| Trains | 0.7355 | 0.7417 | 0.7386 | 120 |
-| **Macro average** | **0.8001** | **0.7895** | **0.7900** | **819** |
+| Auto Rickshaws | 0.8148 | 0.6346 | 0.7135 | 104 |
+| Bikes | 0.9821 | 0.9244 | 0.9524 | 119 |
+| Cars | 0.7600 | 0.6441 | 0.6972 | 118 |
+| Motorcycles | 0.8627 | 0.7333 | 0.7928 | 120 |
+| Planes | 0.6250 | 0.9746 | 0.7616 | 118 |
+| Ships | 0.8000 | 0.9333 | 0.8615 | 120 |
+| Trains | 0.7900 | 0.6583 | 0.7182 | 120 |
+| **Macro average** | **0.8050** | **0.7861** | **0.7853** | **819** |
 
 ### MobileNetV2
 
 | Class | Precision | Recall | F1-Score | Support |
 |---|---:|---:|---:|---:|
-| Auto Rickshaws | 1.0000 | 0.9519 | 0.9754 | 104 |
-| Bikes | 1.0000 | 1.0000 | 1.0000 | 119 |
-| Cars | 0.9669 | 0.9915 | 0.9791 | 118 |
-| Motorcycles | 0.9833 | 0.9833 | 0.9833 | 120 |
-| Planes | 1.0000 | 0.9831 | 0.9915 | 118 |
-| Ships | 0.9836 | 1.0000 | 0.9917 | 120 |
-| Trains | 0.9836 | 1.0000 | 0.9917 | 120 |
-| **Macro average** | **0.9882** | **0.9871** | **0.9875** | **819** |
+| Auto Rickshaws | 0.9802 | 0.9519 | 0.9659 | 104 |
+| Bikes | 0.9917 | 1.0000 | 0.9958 | 119 |
+| Cars | 0.9504 | 0.9746 | 0.9623 | 118 |
+| Motorcycles | 0.9914 | 0.9583 | 0.9746 | 120 |
+| Planes | 0.9832 | 0.9915 | 0.9873 | 118 |
+| Ships | 0.9917 | 1.0000 | 0.9959 | 120 |
+| Trains | 0.9752 | 0.9833 | 0.9793 | 120 |
+| **Macro average** | **0.9805** | **0.9800** | **0.9801** | **819** |
+
+### VGG16
+
+| Class | Precision | Recall | F1-Score | Support |
+|---|---:|---:|---:|---:|
+| Auto Rickshaws | 0.9273 | 0.9808 | 0.9533 | 104 |
+| Bikes | 0.9835 | 1.0000 | 0.9917 | 119 |
+| Cars | 0.9732 | 0.9237 | 0.9478 | 118 |
+| Motorcycles | 0.9915 | 0.9750 | 0.9832 | 120 |
+| Planes | 0.9915 | 0.9915 | 0.9915 | 118 |
+| Ships | 0.9917 | 1.0000 | 0.9959 | 120 |
+| Trains | 0.9832 | 0.9750 | 0.9791 | 120 |
+| **Macro average** | **0.9774** | **0.9780** | **0.9775** | **819** |
 
 Full reports: [results/](results/) (`classification_report_*.csv`).
 
@@ -266,33 +304,48 @@ Full reports: [results/](results/) (`classification_report_*.csv`).
 
 | Model | Correct | Incorrect |
 |---|---:|---:|
-| Custom CNN | 650 | 169 |
-| **MobileNetV2** | **809** | **10** |
+| Custom CNN | 646 | 173 |
+| **MobileNetV2** | **803** | **16** |
+| VGG16 | 801 | 18 |
 
 ### Custom CNN
 
-- **Auto Rickshaws** is the weakest class: 59 of 104 images were recognized (recall 0.57). The errors went mostly to Cars (20) and Trains (11).
-- **Planes, Ships, and Trains** are confused with each other: 14 planes and 14 trains were predicted as Ships, and 7 trains as Planes. As a result Ships has the lowest precision (0.71) even though its recall is high (0.92).
-- **Bikes** are often recognized (103 of 119), but 13 were predicted as Motorcycles.
-- Cars (92 of 118) and Motorcycles (97 of 120) are in the middle.
+- **Auto Rickshaws, Cars, and Trains are the weakest classes** (recall 0.63, 0.64, and 0.66).
+- Auto Rickshaws were mostly confused with Cars (15) and Planes (15). Cars were spread over Planes (11), Auto Rickshaws (10), Trains (10), and Motorcycles (8).
+- Trains were predicted as Planes (21) and Ships (17). The model also over-predicts Planes: its recall is high (0.97) but its precision is only 0.63, because 69 images of other classes were labelled as planes.
+- Bikes (recall 0.92), Ships (0.93), and Planes (0.97) are recognized well.
 
-These classes share visual context (sky, sea, rails, roads), and a small network trained from scratch on roughly 3,800 training images probably relies on coarse cues such as background and overall shape. This explanation was not tested directly, so it remains a hypothesis.
+The classes that get mixed up share visual context (sky, sea, rails, roads). A small network trained from scratch on roughly 3,800 images probably relies on coarse cues such as background and overall shape. This explanation was not tested directly, so it remains a hypothesis.
 
 ![Custom CNN confusion matrix](results/confusion_matrix_custom_cnn.png)
 
 ### MobileNetV2
 
-Only 10 of 819 test images were wrong:
+Only 16 of 819 test images were wrong:
 
-- Auto Rickshaws: 5 errors (3 predicted as Cars, 1 as Motorcycles, 1 as Trains).
-- Planes: 2 errors (both predicted as Ships).
-- Motorcycles: 2 errors (1 predicted as Cars, 1 as Trains).
-- Cars: 1 error (predicted as Motorcycles).
-- Bikes, Ships, and Trains: every test image was recognized (recall 1.00).
-
-Auto Rickshaws is still the hardest class for MobileNetV2, which fits its smaller number of unique training images and its visual similarity to small enclosed cars.
+- Auto Rickshaws: 5 errors (all predicted as Cars).
+- Motorcycles: 5 errors (2 as Planes, 1 each as Auto Rickshaws, Cars, and Trains).
+- Cars: 3 errors (2 as Trains, 1 as Motorcycles).
+- Trains: 2 errors, Planes: 1 error.
+- Bikes and Ships: every test image was recognized (recall 1.00).
 
 ![MobileNetV2 confusion matrix](results/confusion_matrix_mobilenetv2.png)
+
+### VGG16
+
+Only 18 of 819 test images were wrong:
+
+- Cars: 9 errors (7 predicted as Auto Rickshaws, 1 as Motorcycles, 1 as Trains).
+- Motorcycles: 3 errors, Trains: 3 errors.
+- Auto Rickshaws: 2 errors (both predicted as Cars).
+- Planes: 1 error.
+- Bikes and Ships: every test image was recognized (recall 1.00).
+
+![VGG16 confusion matrix](results/confusion_matrix_vgg16.png)
+
+### Patterns across models
+
+The **Auto Rickshaw / Car** pair is the most persistent confusion: it is the largest error source for MobileNetV2 (5 Auto Rickshaws predicted as Cars) and VGG16 (7 Cars predicted as Auto Rickshaws), and it also appears in the Custom CNN. Both are small enclosed vehicles, and Auto Rickshaws is the smallest class after duplicate removal. **Bikes and Ships** are the easiest classes for the pretrained models.
 
 ### Note on the very high accuracy
 
@@ -303,7 +356,7 @@ Exact duplicate images were removed before the split. Near-duplicates (the same 
 ## 🧩 Key Features
 
 - Upload an image, use the camera, or pick a sample image.
-- Choose between MobileNetV2 and the Custom CNN.
+- Choose between MobileNetV2, VGG16, and the Custom CNN. Only the selected model is loaded into memory.
 - Top-3 predictions with confidence bars and a low-confidence warning.
 - Model Analytics tab with the comparison table, charts, training curves, and confusion matrices.
 - Responsive layout with a themed header.
@@ -314,8 +367,8 @@ Exact duplicate images were removed before the split. Near-duplicates (the same 
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/dimasandreansaputra10-max/transitvision-ai.git
-cd transitvision-ai
+git clone https://github.com/dimasandreansaputra10-max/-Multi-Class-Vehicle-Type-Classification-from-Images-Using-Custom-CNN-and-MobileNetV2.git
+cd ./-Multi-Class-Vehicle-Type-Classification-from-Images-Using-Custom-CNN-and-MobileNetV2
 
 # 2. Create and activate a virtual environment (Windows)
 python -m venv .venv
@@ -358,12 +411,14 @@ transitvision-ai/
 ├── models/
 │   ├── custom_cnn.keras
 │   ├── mobilenetv2_final.keras
+│   ├── vgg16_final.keras
 │   └── class_names.json
 ├── notebooks/
 │   └── transitvision.ipynb
 ├── results/
 │   ├── model_comparison.csv
 │   ├── model_comparison.png
+│   ├── split_manifest.csv
 │   ├── classification_report_*.csv
 │   ├── confusion_matrix_*.png
 │   └── training_curves_*.png
@@ -388,7 +443,7 @@ Python, TensorFlow / Keras, NumPy, pandas, scikit-learn, Matplotlib, Pillow, Str
 
 - Only 7 classes. Buses, trucks, and other vehicles are not recognized and will be forced into one of the 7 classes.
 - Near-duplicate detection (perceptual hashing) would give a stricter test split.
-- Neural network training is not fully deterministic. Re-running the notebook gives slightly different numbers, so the reported results come from the saved models in `models/`.
+- Neural network training is not fully deterministic. Re-running the notebook gives slightly different numbers, so the reported results come from the saved models in `models/`. Repeating the experiment with several random seeds would show whether the MobileNetV2 / VGG16 gap is real.
 - Try other backbones (EfficientNet, ResNet) and compare training time and size.
 - Evaluate on photos taken outside the dataset to measure real-world performance.
 - Add object detection so that scenes with several vehicles can be handled.
@@ -398,6 +453,7 @@ Python, TensorFlow / Keras, NumPy, pandas, scikit-learn, Matplotlib, Pillow, Str
 ## 📚 References
 
 - Sandler, M. et al. (2018). *MobileNetV2: Inverted Residuals and Linear Bottlenecks.* CVPR.
+- Simonyan, K. and Zisserman, A. (2015). *Very Deep Convolutional Networks for Large-Scale Image Recognition.* ICLR.
 - Dataset: Mohamed Maher, [Vehicle Image Classification](https://www.kaggle.com/datasets/mohamedmaher5/vehicle-classification), Kaggle.
 - TensorFlow and Keras documentation. Streamlit documentation.
 

@@ -7,9 +7,10 @@ from PIL import Image
 
 IMG_SIZE = (224, 224)
 
-# nama tampilan -> nama file di folder models/
+# nama tampilan -> nama file di folder models/ (urutan = urutan di menu)
 MODEL_FILES = {
     "MobileNetV2": "mobilenetv2_final.keras",
+    "VGG16": "vgg16_final.keras",
     "Custom CNN": "custom_cnn.keras",
 }
 
@@ -18,20 +19,20 @@ def load_class_names(models_dir: Path):
     return json.loads((models_dir / "class_names.json").read_text())
 
 
-def load_models(models_dir: Path):
-    """Muat semua model yang file-nya tersedia."""
+def available_models(models_dir: Path):
+    """Nama model yang file-nya tersedia."""
+    return [name for name, fname in MODEL_FILES.items() if (models_dir / fname).exists()]
+
+
+def load_model(models_dir: Path, name: str):
+    """Muat satu model saja (menghemat memori di server)."""
     import tensorflow as tf
 
-    loaded = {}
-    for name, fname in MODEL_FILES.items():
-        path = models_dir / fname
-        if path.exists():
-            loaded[name] = tf.keras.models.load_model(path, compile=False)
-    return loaded
+    return tf.keras.models.load_model(models_dir / MODEL_FILES[name], compile=False)
 
 
 def predict_probs(model, image: Image.Image) -> np.ndarray:
-    """Kedua model sudah memuat augmentasi dan normalisasi di dalamnya,
+    """Semua model sudah memuat augmentasi dan preprocessing di dalamnya,
     sehingga input cukup berupa piksel 0..255 berukuran 224x224."""
     img = image.convert("RGB").resize(IMG_SIZE)
     arr = np.expand_dims(np.array(img, dtype="float32"), 0)

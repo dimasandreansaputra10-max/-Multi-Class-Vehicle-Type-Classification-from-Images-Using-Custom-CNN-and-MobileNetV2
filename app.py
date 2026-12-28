@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
-from utils.inference import load_class_names, load_models, predict_probs
+from utils.inference import available_models, load_class_names, load_model, predict_probs
 
 st.set_page_config(page_title="TransitVision AI", page_icon="🚦", layout="wide")
 
@@ -32,16 +32,23 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-@st.cache_resource(show_spinner="Memuat model...")
-def get_assets():
-    return load_models(MODELS_DIR), load_class_names(MODELS_DIR)
+@st.cache_resource
+def get_class_names():
+    return load_class_names(MODELS_DIR)
 
 
-models, class_names = get_assets()
+@st.cache_resource(show_spinner="Memuat model...", max_entries=1)
+def get_model(name: str):
+    # hanya satu model disimpan di memori pada satu waktu
+    return load_model(MODELS_DIR, name)
+
+
+class_names = get_class_names()
+model_names = available_models(MODELS_DIR)
 
 st.markdown(
     '<div class="hero"><h1>🚦 TransitVision AI</h1>'
-    "<p>Klasifikasi jenis kendaraan dari gambar: Custom CNN vs MobileNetV2 (transfer learning)</p></div>",
+    "<p>Klasifikasi jenis kendaraan dari gambar: Custom CNN, MobileNetV2, dan VGG16</p></div>",
     unsafe_allow_html=True,
 )
 st.write("")
@@ -51,7 +58,7 @@ tab_pred, tab_an, tab_about = st.tabs(["🔍 Prediksi", "📊 Model Analytics", 
 with tab_pred:
     left, right = st.columns(2, gap="large")
     with left:
-        model_name = st.selectbox("Model", list(models.keys()))
+        model_name = st.selectbox("Model", model_names)
         source = st.radio("Sumber gambar", ["Unggah file", "Gambar contoh", "Kamera"], horizontal=True)
         file = None
         if source == "Unggah file":
@@ -61,19 +68,18 @@ with tab_pred:
         else:
             samples = sorted(p for p in SAMPLES_DIR.glob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
             if samples:
-                choice = st.selectbox("Pilih gambar contoh", samples, format_func=lambda p: p.name)
-                file = choice
+                file = st.selectbox("Pilih gambar contoh", samples, format_func=lambda p: p.name)
             else:
                 st.info("Belum ada gambar contoh di assets/sample_images.")
 
     if file is not None:
         image = Image.open(file)
-        probs = predict_probs(models[model_name], image)
+        probs = predict_probs(get_model(model_name), image)
         order = np.argsort(probs)[::-1]
         top, conf = class_names[order[0]], probs[order[0]]
 
         with left:
-            st.image(image, caption="Gambar masukan", use_container_width=True)
+            st.image(image, caption="Gambar masukan", width="stretch")
         with right:
             st.markdown(
                 f'<div class="pred"><h2>{EMOJI.get(top, "🚘")} {top}</h2>'
@@ -98,14 +104,14 @@ with tab_an:
     csv = RESULTS_DIR / "model_comparison.csv"
     if csv.exists():
         df = pd.read_csv(csv, index_col=0)
-        st.dataframe(df, use_container_width=True)
+        st.dataframe(df)
         metric_cols = [c for c in ["accuracy", "precision_macro", "recall_macro", "f1_macro"] if c in df.columns]
         if metric_cols:
             st.bar_chart(df[metric_cols])
     else:
         st.info("results/model_comparison.csv belum tersedia.")
 
-    for slug, title in [("mobilenetv2", "MobileNetV2"), ("custom_cnn", "Custom CNN")]:
+    for slug, title in [("mobilenetv2", "MobileNetV2"), ("vgg16", "VGG16"), ("custom_cnn", "Custom CNN")]:
         cm = RESULTS_DIR / f"confusion_matrix_{slug}.png"
         tc = RESULTS_DIR / f"training_curves_{slug}.png"
         if cm.exists() or tc.exists():
@@ -121,7 +127,7 @@ with tab_about:
 
 **Dataset:** Vehicle Image Classification (Kaggle, mohamedmaher5).
 
-**Model:** Custom CNN (baseline) dan MobileNetV2 (transfer learning dengan fine-tuning).
+**Model:** Custom CNN (baseline), MobileNetV2 dan VGG16 (transfer learning dengan fine-tuning).
 
 **Keterbatasan:** model hanya mengenal 7 kelas di atas dan dilatih pada foto dengan latar relatif bersih.
 """)
