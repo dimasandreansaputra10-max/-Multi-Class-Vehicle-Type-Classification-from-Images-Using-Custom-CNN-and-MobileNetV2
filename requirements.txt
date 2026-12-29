@@ -1,6 +1,6 @@
 streamlit==1.69.0
 tensorflow==2.22.0
 keras==3.15.1
-numpy
-pandas
-pillow
+numpy==2.5.4
+pandas==3.0.6
+pillow<14
